@@ -13,6 +13,7 @@ Usage:
 import os
 import sys
 from pathlib import Path
+from wiki_paths import REPO_ROOT, WIKI_DIR, display_path
 
 try:
     from litellm import completion
@@ -25,8 +26,6 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from tools.lint import find_missing_entities, all_wiki_pages
 
-REPO_ROOT = Path(__file__).parent.parent
-WIKI_DIR = REPO_ROOT / "wiki"
 ENTITIES_DIR = WIKI_DIR / "entities"
 
 def call_llm(prompt: str, max_tokens: int = 1500) -> str:
@@ -92,7 +91,7 @@ Write a comprehensive paragraph defining what `{entity}` means in the context of
             result = call_llm(prompt)
             out_path = ENTITIES_DIR / f"{entity}.md"
             out_path.write_text(result, encoding="utf-8")
-            print(f" -> Saved to {out_path.relative_to(REPO_ROOT)}")
+            print(f" -> Saved to {display_path(out_path)}")
         except Exception as e:
             print(f" [!] Failed to generate {entity}: {e}")
 

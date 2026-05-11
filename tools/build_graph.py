@@ -26,6 +26,7 @@ import argparse
 import statistics
 import webbrowser
 from pathlib import Path
+from wiki_paths import REPO_ROOT, WIKI_DIR, GRAPH_DIR, GRAPH_DIR as _GRAPH_DIR, LOG_FILE, SCHEMA_FILE, display_path, iter_wiki_pages, wiki_id
 from datetime import date
 
 import os
@@ -38,15 +39,10 @@ except ImportError:
     HAS_NETWORKX = False
     print("Warning: networkx not installed. Community detection disabled. Run: pip install networkx")
 
-REPO_ROOT = Path(__file__).parent.parent
-WIKI_DIR = REPO_ROOT / "wiki"
-GRAPH_DIR = REPO_ROOT / "graph"
 GRAPH_JSON = GRAPH_DIR / "graph.json"
 GRAPH_HTML = GRAPH_DIR / "graph.html"
 CACHE_FILE = GRAPH_DIR / ".cache.json"
 INFERRED_EDGES_FILE = GRAPH_DIR / ".inferred_edges.jsonl"
-LOG_FILE = WIKI_DIR / "log.md"
-SCHEMA_FILE = REPO_ROOT / "CLAUDE.md"
 
 # Node type → color mapping
 TYPE_COLORS = {
@@ -95,8 +91,7 @@ def sha256(text: str) -> str:
 
 
 def all_wiki_pages() -> list[Path]:
-    return [p for p in WIKI_DIR.rglob("*.md")
-            if p.name not in ("index.md", "log.md", "lint-report.md")]
+    return iter_wiki_pages(include_overview=True)
 
 
 def extract_wikilinks(content: str) -> list[str]:
@@ -109,7 +104,7 @@ def extract_frontmatter_type(content: str) -> str:
 
 
 def page_id(path: Path) -> str:
-    return path.relative_to(WIKI_DIR).as_posix().replace(".md", "")
+    return wiki_id(path)
 
 
 def edge_id(src: str, target: str, edge_type: str) -> str:
@@ -145,7 +140,7 @@ def build_nodes(pages: list[Path]) -> list[dict]:
             "label": label,
             "type": node_type,
             "color": TYPE_COLORS.get(node_type, TYPE_COLORS["unknown"]),
-            "path": str(p.relative_to(REPO_ROOT)),
+            "path": display_path(p),
             "markdown": content,
             "preview": preview,
         })
@@ -1181,7 +1176,7 @@ applyFilters();
 
 
 def append_log(entry: str):
-    log_path = WIKI_DIR / "log.md"
+    log_path = LOG_FILE
     entry_text = entry.strip()
     if not log_path.exists():
         log_path.write_text(
@@ -1260,12 +1255,12 @@ def build_graph(infer: bool = True, open_browser: bool = False, clean: bool = Fa
     # Save graph.json
     graph_data = {"nodes": nodes, "edges": edges, "built": today}
     GRAPH_JSON.write_text(json.dumps(graph_data, indent=2, ensure_ascii=False))
-    print(f"  saved: graph/graph.json  ({len(nodes)} nodes, {len(edges)} edges)")
+    print(f"  saved: {display_path(GRAPH_JSON)}  ({len(nodes)} nodes, {len(edges)} edges)")
 
     # Save graph.html
     html = render_html(nodes, edges)
     GRAPH_HTML.write_text(html, encoding="utf-8")
-    print(f"  saved: graph/graph.html")
+    print(f"  saved: {display_path(GRAPH_HTML)}")
 
     n_ext = len([e for e in edges if e['type']=='EXTRACTED'])
     n_inf = len([e for e in edges if e['type'] in ('INFERRED', 'AMBIGUOUS')])
@@ -1281,7 +1276,7 @@ def build_graph(infer: bool = True, open_browser: bool = False, clean: bool = Fa
             if save:
                 report_path = GRAPH_DIR / "graph-report.md"
                 report_path.write_text(report_text, encoding="utf-8")
-                print(f"  saved: {report_path.relative_to(REPO_ROOT)}")
+                print(f"  saved: {display_path(report_path)}")
             append_log(f"## [{today}] report | Graph health report generated\n\n{len(nodes)} nodes analyzed.")
 
     if open_browser:

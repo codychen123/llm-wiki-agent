@@ -32,14 +32,10 @@ import re
 import shutil
 import tempfile
 from pathlib import Path
+from wiki_paths import REPO_ROOT, WIKI_DIR, INDEX_FILE, LOG_FILE, OVERVIEW_FILE, SCHEMA_FILE, display_path, iter_wiki_pages, resolve_wikilink
 from collections import defaultdict
 from datetime import date
 
-REPO_ROOT = Path(__file__).parent.parent
-WIKI_DIR = REPO_ROOT / "wiki"
-LOG_FILE = WIKI_DIR / "log.md"
-INDEX_FILE = WIKI_DIR / "index.md"
-OVERVIEW_FILE = WIKI_DIR / "overview.md"
 
 # File extensions that can be auto-converted to markdown via markitdown.
 # .md files are ingested directly without conversion.
@@ -51,7 +47,6 @@ CONVERTIBLE_EXTENSIONS = {
     ".wav", ".mp3",  # audio transcription via markitdown
 }
 ALL_SUPPORTED_EXTENSIONS = {".md"} | CONVERTIBLE_EXTENSIONS
-SCHEMA_FILE = REPO_ROOT / "CLAUDE.md"
 
 
 def sha256(text: str) -> str:
@@ -86,21 +81,20 @@ def call_llm(prompt: str, max_tokens: int = 8192) -> str:
 def write_file(path: Path, content: str):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content, encoding="utf-8")
-    print(f"  wrote: {path.relative_to(REPO_ROOT)}")
+    print(f"  wrote: {display_path(path)}")
 
 
 def build_wiki_context() -> str:
     parts = []
     if INDEX_FILE.exists():
-        parts.append(f"## wiki/index.md\n{read_file(INDEX_FILE)}")
+        parts.append(f"## {display_path(INDEX_FILE)}\n{read_file(INDEX_FILE)}")
     if OVERVIEW_FILE.exists():
-        parts.append(f"## wiki/overview.md\n{read_file(OVERVIEW_FILE)}")
-    # Include a few recent source pages for contradiction checking
-    sources_dir = WIKI_DIR / "sources"
-    if sources_dir.exists():
-        recent = sorted(sources_dir.glob("*.md"), key=lambda p: p.stat().st_mtime, reverse=True)[:5]
-        for p in recent:
-            parts.append(f"## {p.relative_to(REPO_ROOT)}\n{p.read_text()}")
+        parts.append(f"## {display_path(OVERVIEW_FILE)}\n{read_file(OVERVIEW_FILE)}")
+    # Include a few recent wiki pages for contradiction checking. This works for
+    # both upstream's wiki/sources layout and Cody's entities/concepts/comparisons/queries layout.
+    recent = sorted(iter_wiki_pages(include_overview=False), key=lambda p: p.stat().st_mtime, reverse=True)[:8]
+    for page in recent:
+        parts.append(f"## {display_path(page)}\n{page.read_text(encoding='utf-8', errors='replace')}")
     return "\n\n---\n\n".join(parts)
 
 
@@ -140,9 +134,9 @@ def extract_wikilinks(content: str) -> list[str]:
 def all_wiki_pages() -> set[str]:
     """Return set of all wiki page stems (case-insensitive)."""
     pages = set()
-    for p in WIKI_DIR.rglob("*.md"):
-        if p.name not in ("index.md", "log.md", "lint-report.md"):
-            pages.add(p.stem.lower())
+    for p in iter_wiki_pages(include_overview=True):
+        pages.add(p.stem.lower())
+        pages.add(str(p.relative_to(WIKI_DIR)).removesuffix(".md").lower())
     return pages
 
 
@@ -162,8 +156,7 @@ def validate_ingest(changed_pages: list[str] | None = None) -> dict:
     if changed_pages:
         scan_paths = [WIKI_DIR / p for p in changed_pages if (WIKI_DIR / p).exists()]
     else:
-        scan_paths = [p for p in WIKI_DIR.rglob("*.md")
-                      if p.name not in ("index.md", "log.md", "lint-report.md")]
+        scan_paths = iter_wiki_pages(include_overview=True)
 
     # Check 1: Broken wikilinks
     broken_links = []
@@ -173,7 +166,7 @@ def validate_ingest(changed_pages: list[str] | None = None) -> dict:
         for link in extract_wikilinks(content):
             # Normalize: strip paths, check stem only
             link_stem = Path(link).stem.lower() if '/' in link else link.lower()
-            if link_stem not in existing_pages:
+            if link_stem not in existing_pages and resolve_wikilink(link) is None:
                 broken_links.append((rel, link))
 
     # Check 2: Unindexed pages (only check changed pages)
@@ -260,7 +253,7 @@ Schema and conventions:
 Current wiki state (index + recent pages):
 {wiki_context if wiki_context else "(wiki is empty — this is the first source)"}
 
-New source to ingest (file: {source.relative_to(REPO_ROOT) if source.is_relative_to(REPO_ROOT) else source.name}):
+New source to ingest (file: {display_path(source)}):
 === SOURCE START ===
 {source_content}
 === SOURCE END ===

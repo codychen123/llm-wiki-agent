@@ -18,13 +18,11 @@ import hashlib
 import re
 from typing import Optional
 from pathlib import Path
+from wiki_paths import REPO_ROOT, WIKI_DIR, RAW_DIR, GRAPH_DIR, display_path
 from datetime import date
 
-REPO_ROOT = Path(__file__).parent.parent
-WIKI_DIR = REPO_ROOT / "wiki"
-RAW_DIR = REPO_ROOT / "raw"
 SOURCES_DIR = WIKI_DIR / "sources"
-REFRESH_CACHE = REPO_ROOT / "graph" / ".refresh_cache.json"
+REFRESH_CACHE = GRAPH_DIR / ".refresh_cache.json"
 
 
 def sha256(text: str) -> str:
@@ -142,7 +140,7 @@ def main():
 
     print(f"Found {len(stale)} stale source page(s):")
     for wiki_page, raw_path in stale:
-        print(f"  • {wiki_page.name} ← {raw_path.relative_to(REPO_ROOT)}")
+        print(f"  • {wiki_page.name} ← {display_path(raw_path)}")
 
     if args.dry_run:
         print("\n[DRY RUN] No changes made.")
